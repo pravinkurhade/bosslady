@@ -16,3 +16,15 @@
 *.apk
 *.aab
 local.properties
+
+# Agent SDK projects
+android-expert/node_modules/
+ios-expert/node_modules/
+android-expert/.env
+android-expert/.env.local
+ios-expert/.env
+ios-expert/.env.local
+android-expert/.agent-serve/
+ios-expert/.agent-serve/
+android-expert/memory/
+ios-expert/memory/
