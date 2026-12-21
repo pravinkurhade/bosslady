@@ -184,6 +184,7 @@ class NewBillViewModel(
     var message = androidx.compose.runtime.mutableStateOf<String?>(null)
     var pendingCode = androidx.compose.runtime.mutableStateOf<String?>(null)
     var pendingPrice = androidx.compose.runtime.mutableStateOf("")
+    var savePendingProduct = androidx.compose.runtime.mutableStateOf(true)
 
     val shop = repository.shop.stateIn(
         viewModelScope,
@@ -223,14 +224,43 @@ class NewBillViewModel(
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return
         viewModelScope.launch {
-            val product = repository.findProduct(trimmed)
-            if (product == null) {
-                pendingCode.value = trimmed
-                pendingPrice.value = ""
-            } else {
-                addLine(product.code, product.pricePaise, product.id)
-            }
+            addResolvedCode(trimmed)
             code.value = ""
+        }
+    }
+
+    fun addScannedItems(items: List<com.example.bosslady.ui.scan.ScannedBillItem>) {
+        if (items.isEmpty()) return
+        viewModelScope.launch {
+            items.forEach { item ->
+                val oneOffPrice = item.unitPricePaise
+                if (oneOffPrice != null) {
+                    val productId = if (item.saveProduct) {
+                        repository.saveProduct(null, item.code, oneOffPrice)
+                        repository.findSavedProduct(item.code)?.id
+                    } else {
+                        null
+                    }
+                    repeat(item.quantity.coerceAtLeast(1)) {
+                        addLine(item.code, oneOffPrice, productId, playSound = false)
+                    }
+                } else {
+                    repeat(item.quantity.coerceAtLeast(1)) {
+                        addResolvedCode(item.code, playSound = false)
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun addResolvedCode(raw: String, playSound: Boolean = true) {
+        val product = repository.findSavedProduct(raw) ?: repository.findProductFromOcr(raw)
+        if (product == null) {
+            pendingCode.value = raw
+            pendingPrice.value = ""
+            savePendingProduct.value = true
+        } else {
+            addLine(product.code, product.pricePaise, product.id, playSound)
         }
     }
 
@@ -247,9 +277,17 @@ class NewBillViewModel(
             message.value = "Enter a price for $pending"
             return
         }
-        addLine(pending, paise, null)
-        pendingCode.value = null
-        pendingPrice.value = ""
+        viewModelScope.launch {
+            val productId = if (savePendingProduct.value) {
+                repository.saveProduct(null, pending, paise)
+                repository.findSavedProduct(pending)?.id
+            } else {
+                null
+            }
+            addLine(pending, paise, productId)
+            pendingCode.value = null
+            pendingPrice.value = ""
+        }
     }
 
     fun dismissPending() {
@@ -309,7 +347,7 @@ class NewBillViewModel(
 
     private var addTone: ToneGenerator? = null
 
-    private fun addLine(code: String, pricePaise: Long, productId: Long?) {
+    private fun addLine(code: String, pricePaise: Long, productId: Long?, playSound: Boolean = true) {
         val existing = lines.value.indexOfFirst { it.code.equals(code, ignoreCase = true) }
         lines.value = if (existing >= 0) {
             lines.value.toMutableList().also { rows ->
@@ -319,12 +357,14 @@ class NewBillViewModel(
         } else {
             lines.value + BillLineUi(code, 1, pricePaise, productId)
         }
-        playAddedSound()
+        if (playSound) playAddedSound()
     }
 
     private fun playAddedSound() {
-        val tone = addTone ?: ToneGenerator(AudioManager.STREAM_ALARM, ToneGenerator.MAX_VOLUME).also { addTone = it }
-        tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 220)
+        runCatching {
+            val tone = addTone ?: ToneGenerator(AudioManager.STREAM_MUSIC, ToneGenerator.MAX_VOLUME).also { addTone = it }
+            tone.startTone(ToneGenerator.TONE_PROP_BEEP, 180)
+        }
     }
 
     override fun onCleared() {

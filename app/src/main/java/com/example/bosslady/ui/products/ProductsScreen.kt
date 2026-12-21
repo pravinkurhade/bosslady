@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -45,6 +46,7 @@ import com.example.bosslady.ui.ShopCard
 import com.example.bosslady.ui.LocalLayoutMode
 import com.example.bosslady.ui.ProductFormViewModel
 import com.example.bosslady.ui.ProductListViewModel
+import com.example.bosslady.ui.scan.ScanProductCodeContract
 import com.example.bosslady.ui.viewModelFactory
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.Dispatchers
@@ -231,6 +233,10 @@ fun ProductEditor(
         key = "product-$formKey",
         factory = viewModelFactory { ProductFormViewModel(app.repository, productId) },
     )
+    val scanLauncher = rememberLauncherForActivityResult(ScanProductCodeContract()) { result ->
+        result.error?.let { viewModel.error.value = it }
+        result.code?.let { viewModel.code.value = it }
+    }
     Column(
         modifier.padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -239,13 +245,22 @@ fun ProductEditor(
             if (productId == null) "New product" else "Edit product",
             style = MaterialTheme.typography.titleLarge,
         )
-        OutlinedTextField(
-            value = viewModel.code.value,
-            onValueChange = { viewModel.code.value = it },
-            label = { Text("Code") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-        )
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedTextField(
+                value = viewModel.code.value,
+                onValueChange = { viewModel.code.value = it },
+                label = { Text("Code") },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+            )
+            IconButton(onClick = { scanLauncher.launch(Unit) }) {
+                Icon(Icons.Filled.QrCodeScanner, contentDescription = "Scan product code")
+            }
+        }
         OutlinedTextField(
             value = viewModel.price.value,
             onValueChange = { viewModel.price.value = it },

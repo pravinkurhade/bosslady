@@ -18,6 +18,9 @@ interface ProductDao {
     @Query("SELECT * FROM products WHERE code = :code COLLATE NOCASE LIMIT 1")
     suspend fun findByCode(code: String): ProductEntity?
 
+    @Query("SELECT * FROM products")
+    suspend fun all(): List<ProductEntity>
+
     @Insert
     suspend fun insert(product: ProductEntity): Long
 
@@ -26,6 +29,9 @@ interface ProductDao {
 
     @Query("DELETE FROM products WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Query("DELETE FROM products WHERE code IN (:codes)")
+    suspend fun deleteByCodes(codes: List<String>)
 }
 
 @Dao

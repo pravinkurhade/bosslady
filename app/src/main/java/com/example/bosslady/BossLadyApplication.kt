@@ -25,6 +25,12 @@ class BossLadyApplication : Application() {
         val shopStore = ShopProfileStore(this)
         settings = AppSettingsStore(this)
         repository = ShopRepository(database, shopStore)
-        appScope.launch { shopStore.ensureDefaults() }
+        appScope.launch {
+            shopStore.ensureDefaults()
+            if (!settings.legacySeedProductsRemoved()) {
+                repository.removeLegacySeedProducts()
+                settings.markLegacySeedProductsRemoved()
+            }
+        }
     }
 }

@@ -14,6 +14,10 @@ import com.example.bosslady.domain.LineInput
 import com.example.bosslady.domain.ParsedProductRow
 import com.example.bosslady.domain.PaymentMode
 import com.example.bosslady.domain.ShopProfile
+import com.example.bosslady.domain.ocrCodeCandidates
+import com.example.bosslady.domain.ocrTextContainsCode
+import com.example.bosslady.domain.printedTagCodes
+import com.example.bosslady.domain.productLookupCodes
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -65,6 +69,24 @@ class ShopRepository(
 
     suspend fun findProduct(code: String): ProductEntity? = database.productDao().findByCode(code.trim())
 
+    suspend fun findSavedProduct(raw: String): ProductEntity? {
+        productLookupCodes(raw).forEach { lookup ->
+            findProduct(lookup)?.let { return it }
+        }
+        return null
+    }
+
+    suspend fun findProductFromOcr(raw: String): ProductEntity? {
+        (printedTagCodes(raw) + ocrCodeCandidates(raw)).forEach { candidate ->
+            productLookupCodes(candidate).forEach { lookup ->
+                findProduct(lookup)?.let { return it }
+            }
+        }
+        return database.productDao().all()
+            .sortedByDescending { it.code.length }
+            .firstOrNull { ocrTextContainsCode(raw, it.code) }
+    }
+
     suspend fun saveProduct(id: Long?, code: String, pricePaise: Long): ProductSaveResult {
         val trimmed = code.trim()
         if (trimmed.isEmpty() || pricePaise < 0L) return ProductSaveResult.Invalid
@@ -80,17 +102,8 @@ class ShopRepository(
 
     suspend fun deleteProduct(id: Long) = database.productDao().delete(id)
 
-    suspend fun seedProducts(): Int {
-        return database.withTransaction {
-            var added = 0
-            ProductSeed.products.forEach { (code, pricePaise) ->
-                if (database.productDao().findByCode(code) == null) {
-                    database.productDao().insert(ProductEntity(code = code, pricePaise = pricePaise))
-                    added += 1
-                }
-            }
-            added
-        }
+    suspend fun removeLegacySeedProducts() {
+        database.productDao().deleteByCodes(LegacySeedProducts.codes)
     }
 
     suspend fun importProducts(rows: List<ParsedProductRow>, skipped: Int): ImportCounts {
